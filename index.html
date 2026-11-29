@@ -86,6 +86,18 @@ select{font:inherit;font-size:17px;min-height:44px;padding:6px 12px;border-radiu
 .tile.spy.k-r{background:color-mix(in srgb,var(--red) 30%,var(--tile))}.tile.spy.k-b{background:color-mix(in srgb,var(--blue) 30%,var(--tile))}
 .tile.spy.k-n{background:color-mix(in srgb,var(--neu) 45%,var(--tile))}.tile.spy.k-a{background:#121110;color:#f2e9d8}
 .seg{flex-wrap:wrap}
+.seg{border-color:var(--ink)}.seg button{opacity:.72;font-weight:600}.seg button.on{background:var(--red);color:#fff;opacity:1;font-weight:800}
+.seg button+button{border-left:2px solid var(--ink)}
+.who{display:inline-flex;align-items:center;gap:8px;margin-right:12px}.av{flex:none;border-radius:50%;display:block}
+.chip.who{padding:4px 12px 4px 4px;margin:0}
+.vmarks{position:absolute;top:5px;right:8px;display:flex}.vmarks .av{margin-left:-9px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.vdot{width:22px;height:22px;border-radius:50%;background:var(--ink);border:2px solid #fff;margin-left:-9px}
+.phone .vmarks .av{width:18px;height:18px}
+.clue.study{background:var(--ink);color:var(--bg)}
+.agents{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.agent{display:grid;justify-items:center;gap:4px;background:var(--tile);color:var(--ink);border:2px solid var(--line);padding:10px 4px;font-size:14px}
+.roster{display:flex;flex-wrap:wrap;gap:6px 0}.tag{font-style:normal;font-size:12px;font-weight:800;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 6px}
+.agent.on{border-color:var(--red);outline:3px solid var(--red)}.agent:disabled{opacity:.35}
 </style></head><body>
 <div id="app"></div>
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
@@ -103,7 +115,7 @@ const KIDS="CAT:pet meow purr kitty;DOG:pet bark puppy walk;PIG:farm mud oink pi
 const KASSOC={};KIDS.split(';').forEach(e=>{const [w,t]=e.split(':');KASSOC[w]=t.split(' ').map(x=>x.toUpperCase());});
 const KWORDS=Object.keys(KASSOC);
 const LV={kids:{max:1,risk:0,label:'Kids',note:'3-letter words, 1 word per clue'},easy:{max:2,risk:0,label:'Easy',note:'1 to 2 words per clue'},medium:{max:5,risk:1,label:'Medium',note:'2 to 5 words per clue'},hard:{max:7,risk:2,label:'Hard',note:'5 to 7 words per clue, when a safe one exists'}};
-const TEAM={r:'Red',b:'Blue'},BN={hide:'Hide 2',swap:'Swap 2',neww:'New Words'},MAXP=12,CLUE_SEC=60,REQ_SEC=30;
+const TEAM={r:'Red',b:'Blue'},BN={hide:'Hide 2',swap:'Swap 2',neww:'New Words'},MAXP=12,CLUE_SEC=120,REQ_SEC=30,STUDY_SEC=300;
 const BD={hide:"Blanks out 2 random cards for the other team's next turn.",swap:"Pick 2 words to trade spots. Each word takes the color of its new tile.",neww:"Pick 2 words to replace with brand-new words."};
 const TW={s:'More specific',g:'More generic',n:'New clue'};
 const LOGO='<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#d42a3f"/><circle cx="24" cy="24" r="16.5" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="3 3"/><text x="24" y="32" text-anchor="middle" font-family="Archivo Black,sans-serif" font-size="23" fill="#fff">&#945;</text></svg>';
@@ -114,10 +126,87 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const fmt=s=>{s=Math.max(0,+s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const PEER_PREFIX='agentalpha-v3-';
+
+/* ---------- secret agent characters (original designs) ---------- */
+const AGENTS=[
+ {n:'Cipher',bg:'#2d6a4f',skin:'#f1c7a3',hair:'#2b1d14',hat:'fedora',hc:'#3a3a3a',eye:'shades',coat:'#6b4f3a',x:'mustache'},
+ {n:'Nova',bg:'#7b2cbf',skin:'#8d5524',hair:'#1a1110',hat:'beret',hc:'#d42a3f',eye:'glasses',coat:'#22223b',x:'scarf'},
+ {n:'Falcon',bg:'#1d6ff0',skin:'#e0ac69',hair:'#3d2817',hat:'cap',hc:'#111111',eye:'visor',coat:'#495057',x:'earpiece'},
+ {n:'Raven',bg:'#212529',skin:'#ffdbac',hair:'#0b0b0b',hat:'none',hc:'',eye:'mask',coat:'#343a40',x:'none'},
+ {n:'Echo',bg:'#0f766e',skin:'#c68642',hair:'#2b1d14',hat:'beanie',hc:'#f4a261',eye:'shades',coat:'#264653',x:'earpiece'},
+ {n:'Sable',bg:'#9c6644',skin:'#f1c7a3',hair:'#9e9e9e',hat:'bowler',hc:'#1b1b1b',eye:'monocle',coat:'#1b263b',x:'mustache'},
+ {n:'Jinx',bg:'#e76f51',skin:'#5c3a21',hair:'#111111',hat:'none',hc:'',eye:'glasses',coat:'#3d405b',x:'bowtie'},
+ {n:'Maverick',bg:'#b5179e',skin:'#e0ac69',hair:'#6f4518',hat:'fedora',hc:'#8b5e34',eye:'mask',coat:'#2f3e46',x:'none'},
+ {n:'Whisper',bg:'#457b9d',skin:'#ffdbac',hair:'#c9a227',hat:'beret',hc:'#111111',eye:'shades',coat:'#e9c46a',x:'scarf'},
+ {n:'Ghost',bg:'#6c757d',skin:'#c68642',hair:'#111111',hat:'beanie',hc:'#111111',eye:'mask',coat:'#111111',x:'none'},
+ {n:'Comet',bg:'#f4a261',skin:'#8d5524',hair:'#1a1110',hat:'cap',hc:'#d42a3f',eye:'glasses',coat:'#1d3557',x:'earpiece'},
+ {n:'Ember',bg:'#d42a3f',skin:'#f1c7a3',hair:'#a4161a',hat:'none',hc:'',eye:'shades',coat:'#1b1b1b',x:'bowtie'}];
+function avatarSVG(k,size){
+  const a=AGENTS[k];if(!a)return '';
+  const hair=a.hat==='none'||a.hat==='beret'||a.hat==='cap'?`<path d="M20 29 C19 15 45 15 44 29 C41 21 23 21 20 29Z" fill="${a.hair}"/>`:'';
+  const hats={fedora:`<path d="M23 21 C23 11 41 11 41 21Z" fill="${a.hc}"/><rect x="23" y="17.5" width="18" height="3" fill="#000" opacity=".45"/><ellipse cx="32" cy="21" rx="16" ry="3.5" fill="${a.hc}"/>`,
+    beret:`<ellipse cx="30" cy="19" rx="14" ry="5.5" fill="${a.hc}" transform="rotate(-10 30 19)"/><circle cx="31" cy="13.5" r="1.6" fill="${a.hc}"/>`,
+    cap:`<path d="M20 23 C20 12 44 12 44 23Z" fill="${a.hc}"/><path d="M40 22 h11 a2 2 0 0 1 0 3 h-11Z" fill="${a.hc}"/>`,
+    beanie:`<path d="M19.5 25 C19.5 11 44.5 11 44.5 25Z" fill="${a.hc}"/><rect x="19" y="22" width="26" height="5" rx="2" fill="${a.hc}" opacity=".85"/>`,
+    bowler:`<path d="M22 22 C22 10 42 10 42 22Z" fill="${a.hc}"/><ellipse cx="32" cy="22" rx="13" ry="2.6" fill="${a.hc}"/>`,none:''}[a.hat]||'';
+  const eyes={shades:`<rect x="21.5" y="27" width="9" height="5.5" rx="2.2" fill="#0d0d0d"/><rect x="33.5" y="27" width="9" height="5.5" rx="2.2" fill="#0d0d0d"/><rect x="30" y="28.4" width="4" height="1.4" fill="#0d0d0d"/>`,
+    mask:`<rect x="19.5" y="26" width="25" height="7" rx="3.5" fill="#0d0d0d"/><ellipse cx="27" cy="29.5" rx="2.2" ry="1.6" fill="#fff"/><ellipse cx="37" cy="29.5" rx="2.2" ry="1.6" fill="#fff"/>`,
+    monocle:`<circle cx="27" cy="29" r="1.5" fill="#1b1b1b"/><circle cx="37" cy="29" r="1.5" fill="#1b1b1b"/><circle cx="37" cy="29" r="4" fill="none" stroke="#d4a017" stroke-width="1.4"/><path d="M41 30 Q43 38 40 44" stroke="#d4a017" stroke-width="1" fill="none"/>`,
+    visor:`<rect x="20" y="26.5" width="24" height="5.5" rx="2.7" fill="#38bdf8" opacity=".85"/><rect x="20" y="26.5" width="24" height="2" rx="1" fill="#fff" opacity=".4"/>`,
+    glasses:`<circle cx="27" cy="29.5" r="3.6" fill="#fff" fill-opacity=".25" stroke="#111" stroke-width="1.4"/><circle cx="37" cy="29.5" r="3.6" fill="#fff" fill-opacity=".25" stroke="#111" stroke-width="1.4"/><path d="M30.6 29.5h2.8" stroke="#111" stroke-width="1.4"/><circle cx="27" cy="29.5" r="1.2" fill="#111"/><circle cx="37" cy="29.5" r="1.2" fill="#111"/>`}[a.eye]||'';
+  const extra={mustache:`<path d="M26 36.5 Q29 34.5 32 36 Q35 34.5 38 36.5 Q35 38.5 32 37.2 Q29 38.5 26 36.5Z" fill="${a.hair}"/>`,
+    scarf:`<path d="M23 42 Q32 47 41 42 L41 46 Q32 51 23 46Z" fill="${a.hc||'#d42a3f'}"/><rect x="35" y="45" width="4" height="9" rx="1.5" fill="${a.hc||'#d42a3f'}"/>`,
+    earpiece:`<circle cx="44" cy="31" r="1.8" fill="#111"/><path d="M44 33 Q45 39 41 44" stroke="#111" stroke-width="1" fill="none"/>`,
+    bowtie:`<path d="M27 47 L32 49.5 L27 52Z M37 47 L32 49.5 L37 52Z" fill="#d42a3f"/><circle cx="32" cy="49.5" r="1.3" fill="#a4161a"/>`,none:''}[a.x]||'';
+  const tie=a.x==='bowtie'||a.x==='scarf'?'':`<path d="M31 48h2l1.2 6-2.2 3-2.2-3z" fill="#d42a3f"/>`;
+  return `<svg class="av" viewBox="0 0 64 64" width="${size||40}" height="${size||40}" aria-hidden="true"><clipPath id="avc${k}"><circle cx="32" cy="32" r="32"/></clipPath><g clip-path="url(#avc${k})"><rect width="64" height="64" fill="${a.bg}"/>
+  <path d="M6 66 C8 50 20 45 32 45 C44 45 56 50 58 66Z" fill="${a.coat}"/><path d="M25.5 45.5 L32 55 L38.5 45.5Z" fill="#f8f9fa"/>${tie}
+  <rect x="28.5" y="38" width="7" height="8" fill="${a.skin}"/><circle cx="32" cy="30" r="12.5" fill="${a.skin}"/>${hair}${eyes}${extra}${hats}</g></svg>`;
+}
+const charOf=(arr,id)=>{const p=(arr||[]).find(x=>Array.isArray(x)&&x[0]===id);return p&&Number.isInteger(p[4])&&p[4]>=0&&p[4]<AGENTS.length?p[4]:-1;};
+const CHECK='<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/* ---------- generated lo-fi music (original, no samples) ---------- */
+const Music={ctx:null,on:store.get('aa-music')!=='off',want:false,playing:false,master:null,timer:null,next:0,step:0,noise:null,crackle:null,
+  unlock(){if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});return;}
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{this.ctx=new AC();}catch(e){return;}
+    const c=this.ctx;this.master=c.createGain();this.master.gain.value=0;const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2400;this.master.connect(lp);lp.connect(c.destination);
+    const len=c.sampleRate*2,buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;this.noise=buf;
+    const cb=c.createBuffer(1,len,c.sampleRate),cd=cb.getChannelData(0);for(let i=0;i<len;i++)cd[i]=Math.random()<0.0009?(Math.random()*2-1)*0.9:(Math.random()*2-1)*0.012;
+    const src=c.createBufferSource();src.buffer=cb;src.loop=true;const hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=1200;const g=c.createGain();g.gain.value=0.5;src.connect(hp);hp.connect(g);g.connect(this.master);src.start();
+    if(this.want)this.begin();},
+  sync(active){this.lastActive=active;this.want=!!active&&this.on;if(this.want&&!this.playing)this.begin();else if(!this.want&&this.playing)this.end();},
+  toggle(){this.on=!this.on;store.set('aa-music',this.on?'on':'off');this.unlock();this.sync(this.want||this.lastActive);},
+  begin(){const c=this.ctx;if(!c||this.playing)return;if(c.state==='suspended')c.resume().catch(()=>{});this.playing=true;clearTimeout(this.stopT);
+    const t=c.currentTime;this.master.gain.cancelScheduledValues(t);this.master.gain.setValueAtTime(this.master.gain.value,t);this.master.gain.linearRampToValueAtTime(0.55,t+2);
+    if(!this.timer){this.next=t+0.1;this.step=0;this.timer=setInterval(()=>this.schedule(),25);}},
+  end(){const c=this.ctx;if(!c)return;this.playing=false;const t=c.currentTime;this.master.gain.cancelScheduledValues(t);this.master.gain.setValueAtTime(this.master.gain.value,t);this.master.gain.linearRampToValueAtTime(0,t+1.5);
+    clearTimeout(this.stopT);this.stopT=setTimeout(()=>{if(!this.playing){clearInterval(this.timer);this.timer=null;}},1700);},
+  hz:m=>440*Math.pow(2,(m-69)/12),
+  tone(f,t,dur,type,vol,dest){const c=this.ctx,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(0.25,dur/3));g.gain.exponentialRampToValueAtTime(0.0008,t+dur);o.connect(g);g.connect(dest||this.master);o.start(t);o.stop(t+dur+0.05);},
+  hit(t,kind){const c=this.ctx;
+    if(kind==='k'){const o=c.createOscillator(),g=c.createGain();o.frequency.setValueAtTime(120,t);o.frequency.exponentialRampToValueAtTime(42,t+0.18);g.gain.setValueAtTime(0.55,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.32);o.connect(g);g.connect(this.master);o.start(t);o.stop(t+0.35);return;}
+    const s=c.createBufferSource();s.buffer=this.noise;const f=c.createBiquadFilter(),g=c.createGain();
+    if(kind==='s'){f.type='bandpass';f.frequency.value=1700;g.gain.setValueAtTime(0.22,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.2);}
+    else{f.type='highpass';f.frequency.value=7000;g.gain.setValueAtTime(0.05+Math.random()*0.03,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.05);}
+    s.connect(f);f.connect(g);g.connect(this.master);s.start(t,Math.random()*1.5);s.stop(t+0.25);},
+  schedule(){const c=this.ctx;if(!c)return;const bpm=74,s16=60/bpm/4;
+    const prog=[[53,57,60,64,67],[52,55,59,62],[50,53,57,60,64],[48,52,55,59,62]],mel=[72,74,76,79,81,84];
+    while(this.next<c.currentTime+0.12){const st=this.step%16,bar=Math.floor(this.step/16)%4,ch=prog[bar];
+      const t=this.next+(st%2?s16*0.18:0);
+      if(st===0)ch.forEach((m,i)=>this.tone(this.hz(m),t+i*0.012,s16*15,'triangle',0.035));
+      if(st===0||st===10)this.tone(this.hz(ch[0]-12),t,s16*(st?5:8),'sine',0.16);
+      if(st===0||st===9||(st===11&&bar%2))this.hit(t,'k');
+      if(st===4||st===12)this.hit(t,'s');
+      if(st%2===0)this.hit(t,'h');
+      if((st===6||st===14)&&Math.random()<0.45)this.tone(this.hz(pick(mel)),t,s16*3,'sine',0.045);
+      this.next+=s16;this.step++;}}
+};
+
+const PEER_PREFIX='agentalpha-v4-';
 const flipped=new Set(),qrCache={};
 let mode='landing',H=null,hostPeer=null,lastPub='',ticker=null;
-const P={code:'',name:store.get('aa-name')||'',id:store.get('aa-id'),joined:false,s:null,vote:null,pick:null,err:'',formErr:'',peer:null,conn:null,vol:false,draftW:'',draftN:'2',clueErr:''};
+const P={code:'',name:store.get('aa-name')||'',id:store.get('aa-id'),joined:false,s:null,vote:null,pick:null,err:'',formErr:'',peer:null,conn:null,vol:false,draftW:'',draftN:'2',clueErr:'',char:(()=>{const c=parseInt(store.get('aa-char'),10);return Number.isInteger(c)?c:-1;})()};
 if(!P.id){P.id=Math.random().toString(36).slice(2,10);store.set('aa-id',P.id);}
 const hc=location.hash.slice(1).toUpperCase();
 if(/^[A-Z]{4}$/.test(hc)){mode='player';P.code=hc;}
@@ -132,7 +221,7 @@ function tileHTML(i,word,st,o){
   else if(st&&'rbna'.includes(st)){cls+=' rv rv-'+st;const k=i+':'+word;if(!flipped.has(k)){flipped.add(k);cls+=' flip';}if(st==='a')label=esc(word)+'<small>assassin</small>';}
   else if(o.key){cls+=' k-'+o.key+(o.spy?' spy':'');if(o.spy&&o.key==='a')label=esc(word)+'<small>assassin</small>';}
   if(o.mine)cls+=' mine';if(o.sel)cls+=' sel';
-  return `<button class="${cls}" data-tile="${i}"${o.act?'':' tabindex="-1" aria-disabled="true"'}><span>${label}</span>${o.votes?`<em class="badge">${+o.votes}</em>`:''}</button>`;
+  return `<button class="${cls}" data-tile="${i}"${o.act?'':' tabindex="-1" aria-disabled="true"'}><span>${label}</span>${o.voters&&o.voters.length?`<span class="vmarks">${o.voters.slice(0,6).map(c=>c>=0?avatarSVG(c,26):'<i class="vdot"></i>').join('')}</span>`:(o.votes?`<em class="badge">${+o.votes}</em>`:'')}</button>`;
 }
 function joinFormInner(){return `<form class="panel col" id="joinf"><h3>Join a game</h3><input name="rc" maxlength="4" placeholder="Room code" autocapitalize="characters" autocomplete="off" value="${esc(P.code)}"><input name="nick" maxlength="16" placeholder="Your name" autocomplete="nickname" value="${esc(P.name)}"><button type="submit">Join</button>${P.formErr?`<p class="err">${esc(P.formErr)}</p>`:''}</form>`;}
 function landing(){
@@ -174,7 +263,7 @@ function makeClue(team,kind,prev){
 const left=x=>H.board.filter(c=>c.c===x&&!c.rev).length;
 const onlinePlayers=()=>Object.entries(H.players).filter(([id])=>H.online.has(id)).map(([id,p])=>({id,...p}));
 const spyName=t=>(H.players[H.spy[t]]||{}).name||'The spymaster';
-const roster=x=>onlinePlayers().filter(p=>p.team===x).map(p=>esc(p.name)+(H.mode==='players'&&H.spy[x]===p.id?' (spymaster)':'')).join(', ')||'<span class="mute">no players</span>';
+const roster=x=>onlinePlayers().filter(p=>p.team===x).map(p=>`<span class="who">${p.ch>=0?avatarSVG(p.ch,28):''}${esc(p.name)}${H.mode==='players'&&H.spy[x]===p.id?' <em class="tag">spymaster</em>':''}</span>`).join('')||'<span class="mute">no players</span>';
 function smallerTeam(){const n={r:0,b:0};onlinePlayers().forEach(p=>{if(p.team)n[p.team]++;});return n.r===n.b?(Math.random()<.5?'r':'b'):(n.r<n.b?'r':'b');}
 function joinUrl(){return location.href.split('#')[0]+'#'+H.code;}
 function qrData(text){try{const d=document.createElement('div');new QRCode(d,{text,width:512,height:512,colorDark:'#1d1a16',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});const c=d.querySelector('canvas');return c?c.toDataURL():null;}catch(e){return null;}}
@@ -185,7 +274,7 @@ function startHosting(){
   const d=store.get('aa-diff');
   H={code:newCode(),phase:'lobby',mode:store.get('aa-mode')==='players'?'players':'ai',diff:LV[d]?d:'medium',players:{},online:new Set(),conns:{},handled:{},votes:{},tally:{},board:[],turn:'r',clue:null,err:'',lobbyErr:'',gl:0,ex:0,g:0,tg:0,cc:0,
      tw:{r:{s:1,g:1,n:1},b:{s:1,g:1,n:1}},bonus:freshBonus(),ph:{r:false,b:false},hidden:[],hist:[],used:[],wins:{r:0,b:0},win:null,why:'',ev:'',voted:0,need:0,net:'connecting',
-     spy:{r:null,b:null},await:null,req:null,tl:0};
+     spy:{r:null,b:null},await:null,req:null,tl:0,vch:{},ready:{r:false,b:false},studyEnd:0};
   mode='host';openHostPeer();
   if(!ticker)ticker=setInterval(tick,500);
   render();
@@ -207,25 +296,31 @@ function hostMsg(conn,d){
     const prior=H.conns[id];if(prior&&prior!==conn){try{prior.close()}catch(e){}}
     conn._pid=id;H.conns[id]=conn;H.online.add(id);
     let pl=H.players[id];
-    if(!pl){pl=H.players[id]={name,team:null,vol:false};H.handled[id]=0;if(H.phase!=='lobby'){pl.team=smallerTeam();H.ev=`${name} joined ${TEAM[pl.team]}.`;}}
+    if(!pl){pl=H.players[id]={name,team:null,vol:false,ch:-1};H.handled[id]=0;if(H.phase!=='lobby'){pl.team=smallerTeam();H.ev=`${name} joined ${TEAM[pl.team]}.`;}}
     else pl.name=name;
+    claimChar(id,d.char);
     lastPub='';broadcast();render();return;
   }
   const id=conn._pid;if(!id||!H.players[id])return;
   if(d.type==='spyvol'){H.players[id].vol=!!d.on;}
+  else if(d.type==='char'){claimChar(id,d.c);}
+  else if(d.type==='ready'){const p=H.players[id];if(H.phase==='study'&&p&&H.spy[p.team]===id){H.ready[p.team]=true;H.ev=`${p.name} is ready.`;if(H.ready.r&&H.ready.b)startPlay('Both spymasters are ready. Game on!');}}
   else if(d.type==='vote'){H.votes[id]=d.vote&&typeof d.vote==='object'?d.vote:null;tally();}
   else if(d.type==='act'){const a=d.act;if(a&&typeof a==='object'&&+a.q>(H.handled[id]||0)){H.handled[id]=+a.q;hostAction(id,a);}}
   else if(d.type==='clue')spyClue(id,d,conn);
   broadcast();render();
 }
+function claimChar(id,c){c=+c;const p=H.players[id];if(!p||!Number.isInteger(c)||c<0||c>=AGENTS.length)return;
+  const taken=onlinePlayers().some(q=>q.id!==id&&q.ch===c);if(!taken)p.ch=c;}
+function startPlay(msg){H.phase='play';H.ev=msg;beginTurn();}
 function hostClose(conn){const id=conn._pid;if(id&&H.conns[id]===conn){delete H.conns[id];H.online.delete(id);delete H.votes[id];tally();broadcast();render();}}
 function tally(){
-  H.tally={};H.voted=0;H.need=0;
+  H.tally={};H.vch={};H.voted=0;H.need=0;
   if(H.phase!=='play'||!H.clue||H.await||H.req)return;
   const team=onlinePlayers().filter(p=>p.team===H.turn&&!(H.mode==='players'&&H.spy[H.turn]===p.id)).map(p=>p.id);H.need=team.length;
   for(const id of team){const v=H.votes[id];if(!v||v.g!==H.g||!Number.isInteger(v.i)||v.i<-1||v.i>24)continue;
     if(v.i>=0&&(H.board[v.i].rev||H.hidden.includes(v.i)))continue;if(v.i===-1&&H.tg===0)continue;
-    H.voted++;H.tally[v.i]=(H.tally[v.i]||0)+1;}
+    H.voted++;H.tally[v.i]=(H.tally[v.i]||0)+1;(H.vch[v.i]=H.vch[v.i]||[]).push(H.players[id].ch);}
   const ent=Object.entries(H.tally).sort((a,b)=>b[1]-a[1]);if(!ent.length||!team.length)return;
   const [ti,tc]=ent[0],tie=ent.length>1&&ent[1][1]===tc;
   if(tc>team.length/2||(H.voted===team.length&&!tie)){const i=+ti;H.tally={};if(i===-1)endTurn(`${TEAM[H.turn]} chose to end their turn.`);else reveal(i);}
@@ -240,7 +335,7 @@ function tally(){
 }
 function reveal(i){
   const c=H.board[i];if(!c||c.rev||H.hidden.includes(i)||H.phase!=='play'||!H.clue)return;
-  c.rev=true;H.g++;H.tg++;H.tally={};
+  c.rev=true;H.g++;H.tg++;H.tally={};H.vch={};
   const t=H.turn,o=other(t);
   if(c.c==='a')return gameOver(o,`${TEAM[t]} found the assassin: ${c.w}.`);
   if(c.c===t){
@@ -253,7 +348,7 @@ function reveal(i){
   }
 }
 function endTurn(msg){
-  H.turn=other(H.turn);H.clue=null;H.tg=0;H.cc=0;H.g++;H.hidden=[];H.tally={};H.ex=0;H.req=null;H.await=null;
+  H.turn=other(H.turn);H.clue=null;H.tg=0;H.cc=0;H.g++;H.hidden=[];H.tally={};H.vch={};H.ex=0;H.req=null;H.await=null;
   if(H.ph[H.turn]){H.ph[H.turn]=false;const hid=[];
     for(const i of shuffle(H.board.map((c,i)=>i).filter(i=>!H.board[i].rev))){if(hid.length===2)break;
       const vis=H.board.filter((x,j)=>!x.rev&&x.c===H.turn&&!hid.includes(j)&&j!==i).length;if(H.board[i].c===H.turn&&vis===0)continue;hid.push(i);}
@@ -264,7 +359,7 @@ function beginTurn(){
   if(H.mode==='players'){H.clue=null;H.ex=0;H.req=null;H.await={deadline:Date.now()+CLUE_SEC*1000};H.tl=CLUE_SEC;}
   else giveClue('fresh');
 }
-function gameOver(w,why){H.phase='over';H.hidden=[];H.win=w;H.why=why;H.wins[w]++;H.clue=null;H.await=null;H.req=null;H.tally={};H.ev='';}
+function gameOver(w,why){H.phase='over';H.win=w;H.why=why;H.wins[w]++;H.clue=null;H.await=null;H.req=null;H.tally={};H.ev='';}
 function freshWord(){const on=new Set(H.board.map(c=>c.w));return pick(bank().filter(w=>!on.has(w)));}
 function giveClue(kind){
   const team=H.turn,prev=H.clue;
@@ -290,12 +385,13 @@ function spyClue(id,d,conn){
   try{conn.send({type:'clueok'})}catch(e){}
 }
 function tick(){
+  if(H&&H.phase==='study'){const now=Date.now(),tl=Math.max(0,Math.ceil((H.studyEnd-now)/1000));if(now>=H.studyEnd){startPlay('Study time is over. Game on!');broadcast();render();return;}if(tl!==H.tl){H.tl=tl;broadcast();render();}return;}
   if(!H||H.phase!=='play')return;
   const dl=H.await?H.await.deadline:H.req?H.req.deadline:0;if(!dl)return;
   const now=Date.now(),tl=Math.max(0,Math.ceil((dl-now)/1000));let ch=tl!==H.tl;H.tl=tl;
   if(now>=dl){
     if(H.await){H.await=null;H.clue={w:'NO CLUE',n:2,t:[],free:1};H.gl=2;H.ex=0;H.cc=0;H.g++;H.tally={};H.ev=`Time's up! ${TEAM[H.turn]} gets 2 free guesses with no clue.`;}
-    else{H.req=null;H.ev='The spymaster ran out of time, so the clue stays the same. That request is used up.';}
+    else{const k=H.req.k;H.req=null;H.tw[H.turn][k]=1;H.ev='The spymaster ran out of time, so the clue stays the same.';}
     ch=true;
   }
   if(ch){broadcast();render();}
@@ -334,67 +430,72 @@ function newGame(reshuffle){
     for(const t of ['r','b']){const mem=ids.filter(id=>H.players[id].team===t);if(mem.length<2){const donors=shuffle(ids.filter(id=>H.players[id].team===other(t)&&!H.players[id].vol));while(ids.filter(id=>H.players[id].team===t).length<2&&donors.length)H.players[donors.pop()].team=t;}}
     for(const t of ['r','b']){const mem=ids.filter(id=>H.players[id].team===t),v=mem.filter(id=>H.players[id].vol);H.spy[t]=pick(v.length?v:mem);}
   }
+  const free=shuffle(AGENTS.map((a,i)=>i).filter(i=>!ids.some(id=>H.players[id].ch===i)));ids.forEach(id=>{if(H.players[id].ch<0&&free.length)H.players[id].ch=free.pop();});
   const st=Math.random()<.5?'r':'b';
   const cols=shuffle([...Array(9).fill(st),...Array(8).fill(other(st)),...Array(7).fill('n'),'a']);
   flipped.clear();
   Object.assign(H,{phase:'play',board:shuffle(bank()).slice(0,25).map((w,i)=>({w,c:cols[i],rev:false})),turn:st,clue:null,gl:0,ex:0,tg:0,cc:0,votes:{},
     tw:{r:{s:1,g:1,n:1},b:{s:1,g:1,n:1}},bonus:freshBonus(),ph:{r:false,b:false},hidden:[],hist:[],used:[],win:null,why:'',err:'',await:null,req:null,
     ev:`${TEAM[st]} goes first with 9 agents to find.`+(H.mode==='players'?` Spymasters: ${spyName('r')} for Red, ${spyName('b')} for Blue.`:'')});
-  H.g++;beginTurn();lastPub='';broadcast();render();
+  H.g++;H.vch={};
+  if(H.mode==='players'){H.phase='study';H.ready={r:false,b:false};H.studyEnd=Date.now()+STUDY_SEC*1000;H.tl=STUDY_SEC;H.ev=`Spymasters: ${spyName('r')} for Red, ${spyName('b')} for Blue. You have 5 minutes to study the board. Tap Ready when you're set.`;}
+  else beginTurn();
+  lastPub='';broadcast();render();
 }
 function pubState(){
   const s={ph:H.phase,mode:H.mode,d:H.diff,t:H.turn,w:H.board.map((c,i)=>H.hidden.includes(i)?'':c.w),k:H.board.map((c,i)=>c.rev?c.c:(H.hidden.includes(i)?'#':'.')).join(''),
     cl:H.clue?[H.clue.w,H.clue.n]:null,fr:H.clue&&H.clue.free?1:0,gl:H.gl,ex:H.ex,g:H.g,tg:H.tg,aw:H.await?1:0,rq:H.req?H.req.k:'',tl:H.tl,
     sp:{r:H.spy.r,b:H.spy.b},sn:{r:H.spy.r?spyName('r'):'',b:H.spy.b?spyName('b'):''},
     tw:{r:'sgn'.split('').filter(k=>H.tw.r[k]).join(''),b:'sgn'.split('').filter(k=>H.tw.b[k]).join('')},
-    bo:H.bonus,pl:onlinePlayers().map(p=>[p.id,p.name,p.team||'',p.vol?1:0]),vt:H.tally,ev:H.ev,err:H.err,le:H.lobbyErr,win:H.win,why:H.why,rem:H.board.length?[left('r'),left('b')]:[0,0]};
+    bo:H.bonus,pl:onlinePlayers().map(p=>[p.id,p.name,p.team||'',p.vol?1:0,p.ch]),rd:H.ready,vt:H.tally,ev:H.ev,err:H.err,le:H.lobbyErr,win:H.win,why:H.why,rem:H.board.length?[left('r'),left('b')]:[0,0]};
   if(H.phase==='over')s.K=H.board.map(c=>c.c).join('');
   return s;
 }
 function broadcast(){
   if(!H)return;const s=pubState(),j=JSON.stringify(s);
-  const spyIds=H.mode==='players'&&H.phase==='play'?[H.spy.r,H.spy.b]:[];
+  const spyIds=H.mode==='players'&&(H.phase==='play'||H.phase==='study')?[H.spy.r,H.spy.b]:[];
   const key=H.board.map(c=>c.c).join(''),words=H.board.map(c=>c.w);
   const sig=j+'|'+spyIds.join()+'|'+key+words.join();if(sig===lastPub)return;lastPub=sig;
   for(const [id,c] of Object.entries(H.conns)){try{if(!c.open)continue;
     c.send({type:'state',s:spyIds.includes(id)?{...s,K:key,w:words,spy:1}:s});}catch(e){}}
 }
 function diffSeg(cur){
-  if(H.mode==='players'){const cv=cur==='kids'?'kids':'medium';return `<div class="seg">${[['kids','Kids words'],['medium','Regular words']].map(([k,l])=>`<button data-act="diff" data-v="${k}" class="${cv===k?'on':''}">${l}</button>`).join('')}</div>`;}
-  return `<div class="seg">${Object.entries(LV).map(([k,v])=>`<button data-act="diff" data-v="${k}" class="${cur===k?'on':''}">${v.label}</button>`).join('')}</div><p class="note" style="margin-top:4px">${esc((LV[cur]||LV.medium).note)}</p>`;
+  if(H.mode==='players'){const cv=cur==='kids'?'kids':'medium';return `<div class="seg">${[['kids','Kids words'],['medium','Regular words']].map(([k,l])=>`<button data-act="diff" data-v="${k}" class="${cv===k?'on':''}" aria-pressed="${cv===k}">${cv===k?CHECK:''}${l}</button>`).join('')}</div>`;}
+  return `<div class="seg">${Object.entries(LV).map(([k,v])=>`<button data-act="diff" data-v="${k}" class="${cur===k?'on':''}" aria-pressed="${cur===k}">${cur===k?CHECK:''}${v.label}</button>`).join('')}</div><p class="note" style="margin-top:4px">${esc((LV[cur]||LV.medium).note)}</p>`;
 }
-function modeSeg(){return `<div class="seg">${[['ai','Agent Alpha'],['players','Player spymasters']].map(([k,l])=>`<button data-act="mode" data-v="${k}" class="${H.mode===k?'on':''}">${l}</button>`).join('')}</div>`;}
+function modeSeg(){return `<div class="seg">${[['ai','Agent Alpha'],['players','Player spymasters']].map(([k,l])=>`<button data-act="mode" data-v="${k}" class="${H.mode===k?'on':''}" aria-pressed="${H.mode===k}">${H.mode===k?CHECK:''}${l}</button>`).join('')}</div>`;}
 function setupHTML(){
   const pm=H.mode==='players';
-  return `<div><p class="note">Who gives the clues?</p>${modeSeg()}<p class="note" style="margin-top:4px">${pm?'Each team has a player spymaster who sees the key on their phone and has 1 minute per clue. Needs at least 4 players.':'Agent Alpha gives every clue. A team that falls behind gets extra guesses.'}</p></div>
+  return `<div><p class="note">Who gives the clues?</p>${modeSeg()}<p class="note" style="margin-top:4px">${pm?'Each team has a player spymaster who sees the key on their phone. They get 5 minutes to study the board, then 2 minutes per clue. Needs at least 4 players.':'Agent Alpha gives every clue. A team that falls behind gets extra guesses.'}</p></div>
   <div><p class="note">${pm?'Board words':'Clue difficulty'}</p>${diffSeg(H.diff)}</div>${H.lobbyErr?`<p class="err">${esc(H.lobbyErr)}</p>`:''}`;
 }
 function renderHost(){
   const h=H,tv=h.phase!=='lobby',pm=h.mode==='players';
   const pills=tv?`<div class="teams">${['r','b'].map(x=>`<div class="pill ${x}${h.turn===x&&h.phase==='play'?' turn':''}"><b>${left(x)}</b> ${TEAM[x]} left</div>`).join('')}</div>`:'';
-  const head=`<header class="tvhead"><div class="brand">${LOGO}<div><h2 style="font-size:28px">Agent Alpha</h2><p class="note">Room ${esc(h.code)}${h.wins.r+h.wins.b?` · Tonight: Red ${h.wins.r}, Blue ${h.wins.b}`:''}</p></div></div>${pills}</header>`;
+  const head=`<header class="tvhead"><div class="brand">${LOGO}<div><h2 style="font-size:28px">Agent Alpha</h2><p class="note">Room ${esc(h.code)}${h.wins.r+h.wins.b?` · Tonight: Red ${h.wins.r}, Blue ${h.wins.b}`:''}</p></div></div><div class="teams">${pills}<button class="ghost" data-act="music">${Music.on?'Music on':'Music off'}</button></div></header>`;
   const net={nolib:'The connection library did not load, so phones cannot join. Check the internet connection and reload.',err:'Lost the connection that lets phones join. Reload this page to open a new room.',connecting:'Opening the room…'}[h.net];
   const warn=net&&h.net!=='connecting'?`<p class="panel err" style="margin-bottom:14px">${net} You can still play here by tapping tiles.</p>`:'';
   if(!tv){
     const url=joinUrl(),qr=qrCache[url]||(qrCache[url]=qrData(url)),pls=onlinePlayers();
     return head+warn+`<section class="lobby"><div class="panel joincard">${h.net==='ok'?(qr?`<div class="qr"><img src="${qr}" alt="QR code to join this room"></div>`:''):`<p class="note">${esc(net||'')}</p>`}<p class="note">Scan to join, or enter the code</p><div class="code">${esc(h.code)}</div>${qr?'':`<p class="link">${esc(url)}</p>`}</div>
     <div class="col"><h1 style="font-size:clamp(36px,5vw,60px)">Scan in, agents.</h1><p class="mute" style="max-width:56ch;margin:0">Everyone joins on their phone, no account needed. Teams are picked at random. A clue's number is how many guesses your team gets. Vote on your phone, and the majority pick flips on this screen.</p>
-    <h3>In the room (${pls.length} of ${MAXP})</h3><div class="chips">${pls.length?pls.map(p=>`<span class="chip">${esc(p.name)}${pm&&p.vol?' · wants spymaster':''}</span>`).join(''):'<span class="mute">Nobody yet</span>'}</div>
+    <h3>In the room (${pls.length} of ${MAXP})</h3><div class="chips">${pls.length?pls.map(p=>`<span class="chip who">${p.ch>=0?avatarSVG(p.ch,30):''}${esc(p.name)}${pm&&p.vol?' · wants spymaster':''}</span>`).join(''):'<span class="mute">Nobody yet</span>'}</div>
     ${setupHTML()}<div class="row" style="max-width:420px"><button class="big" data-act="start">Start game</button></div>
     ${pm?(pls.length<4?`<p class="note">Waiting for ${4-pls.length} more player${4-pls.length===1?'':'s'}. Players can volunteer as spymaster on their phone; otherwise one is picked at random.</p>`:'<p class="note">Players can volunteer as spymaster on their phone; otherwise one is picked at random.</p>'):(pls.length<2?'<p class="note">Best with 4 or more players. You can test with fewer.</p>':'')}</div></section>`;
   }
   const t=h.turn,over=h.phase==='over';
-  const tiles=h.board.map((c,i)=>tileHTML(i,c.w,c.rev?c.c:(h.hidden.includes(i)?'#':'.'),{key:over&&!c.rev?c.c:null,votes:h.tally[i],act:!over})).join('');
+  const tiles=h.board.map((c,i)=>tileHTML(i,c.w,c.rev?c.c:(h.hidden.includes(i)?'#':'.'),{key:over&&!c.rev?c.c:null,voters:h.vch[i],act:h.phase==='play'})).join('');
   let clue;
-  if(over)clue=`<div class="clue ${h.win}"><div class="meta">Game over</div><div class="word">${TEAM[h.win]} wins</div><div class="meta">${esc(h.why)}</div></div>`;
+  if(h.phase==='study')clue=`<div class="clue study"><div class="meta">Spymasters are studying the board</div><div class="word">${fmt(h.tl)}</div><div class="meta">${['r','b'].map(x=>`${esc(spyName(x))} (${TEAM[x]}): ${h.ready[x]?'Ready':'Studying'}`).join(' · ')}</div></div>`;
+  else if(over)clue=`<div class="clue ${h.win}"><div class="meta">Game over</div><div class="word">${TEAM[h.win]} wins</div><div class="meta">${esc(h.why)}</div></div>`;
   else if(h.await)clue=`<div class="clue ${t}"><div class="meta">${TEAM[t]} team</div><div class="word thinking" style="font-size:clamp(26px,2.6vw,40px)">${esc(spyName(t))} is writing a clue</div><div class="meta">${fmt(h.tl)} left. No clue in time means 2 free guesses.</div></div>`;
   else if(h.req)clue=`<div class="clue ${t}"><div class="meta">${TEAM[t]} asked for ${TW[h.req.k].toLowerCase()}</div><div class="word">${esc(h.clue.w)} · ${h.clue.n}</div><div class="meta thinking">${esc(spyName(t))} is rewriting · ${fmt(h.tl)} left</div></div>`;
   else if(h.clue)clue=`<div class="clue ${t}"><div class="meta">${TEAM[t]} team's clue</div><div class="word">${h.clue.free?'No clue':esc(h.clue.w)+' · '+h.clue.n}</div><div class="meta">${h.gl} guess${h.gl===1?'':'es'} left${h.ex?` (includes ${h.ex} catch-up)`:''} · ${h.voted} of ${h.need} voted${h.tally[-1]?` · ${h.tally[-1]} to end turn`:''}</div></div>`;
   else clue=`<div class="clue ${t}"><div class="meta">${TEAM[t]} team</div><div class="word" style="font-size:28px">Waiting on a clue</div></div>`;
   const err=h.err?`<p class="err">${esc(h.err)}</p>`:'';
   const ctrls=over?`<div class="col">${setupHTML()}<div class="row"><button data-act="rematch">Rematch, same teams</button><button class="ghost" data-act="reshuffle">Reshuffle teams</button></div></div>`
-    :`<div class="row"><button class="ghost" data-act="endturn">End ${TEAM[t]}'s turn</button></div><p class="note">Tap a tile here to reveal it for the team that's guessing.</p>`;
-  const teams=['r','b'].map(x=>`<div class="teamcard ${x}"><b>${TEAM[x]}: ${roster(x)}</b><p class="note">Clue help left: ${'sgn'.split('').filter(k=>h.tw[x][k]).map(k=>TW[k]).join(', ')||'none'}</p><p class="note">Bonuses left: ${h.bonus[x].map(b=>BN[b]).join(', ')||'none'}${h.ph[x]?' · 2 cards redacted next turn':''}</p></div>`).join('');
+    :h.phase==='study'?`<div class="row"><button class="ghost" data-act="skipstudy">Start the game now</button></div>`:`<div class="row"><button class="ghost" data-act="endturn">End ${TEAM[t]}'s turn</button></div><p class="note">Tap a tile here to reveal it for the team that's guessing.</p>`;
+  const teams=['r','b'].map(x=>`<div class="teamcard ${x}"><b>${TEAM[x]}</b><div class="roster">${roster(x)}</div><p class="note">Clue help left: ${'sgn'.split('').filter(k=>h.tw[x][k]).map(k=>TW[k]).join(', ')||'none'}</p><p class="note">Bonuses left: ${h.bonus[x].map(b=>BN[b]).join(', ')||'none'}${h.ph[x]?' · 2 cards redacted next turn':''}</p></div>`).join('');
   const log=h.hist.slice().reverse().slice(0,over?14:5).map(e=>`<li><span class="dot ${e.team}"></span><b>${esc(e.w)} · ${e.n}</b>${over&&e.t.length?`<span class="mute">for ${esc(e.t.join(', '))}</span>`:''}</li>`).join('');
   return head+warn+`<section class="game"><div class="board">${tiles}</div><aside class="side">${clue}${err}${h.ev?`<p class="ev">${esc(h.ev)}</p>`:''}${ctrls}${teams}${log?`<div class="panel"><h3>${over?'Clue recap':'Recent clues'}</h3><ol class="log">${log}</ol></div>`:''}</aside></section>`;
 }
@@ -407,7 +508,7 @@ function playerJoin(code,name){
   const peer=P.peer=new Peer();
   peer.on('open',()=>{
     const conn=P.conn=peer.connect(PEER_PREFIX+code.toLowerCase(),{reliable:true});
-    conn.on('open',()=>{conn.send({type:'hello',id:P.id,name});if(P.vol)conn.send({type:'spyvol',on:true});if(P.vote)conn.send({type:'vote',vote:P.vote});});
+    conn.on('open',()=>{conn.send({type:'hello',id:P.id,name,char:P.char});if(P.vol)conn.send({type:'spyvol',on:true});if(P.vote)conn.send({type:'vote',vote:P.vote});});
     conn.on('data',d=>{if(!d||typeof d!=='object')return;
       if(d.type==='full'){P.err='full';render();return;}
       if(d.type==='clueerr'){P.clueErr=String(d.msg||'That clue did not work.');blurAndRender();return;}
@@ -436,15 +537,23 @@ function renderPlayer(){
   const s=P.s;
   if(!s)return shell(`<div class="panel col"><h2>Joining room ${esc(P.code)}…</h2><p class="mute" style="margin:0">Keep the TV on the Agent Alpha page.</p><button class="ghost" data-act="relog">Change code or name</button></div>`);
   const pm=s.mode==='players',pl=Array.isArray(s.pl)?s.pl.filter(Array.isArray):[];
+  const mine=charOf(pl,P.id);
+  if(mine<0||P.picking){const taken=new Set(pl.filter(p=>p[0]!==P.id).map(p=>p[4]));
+    return shell(`<div class="myteam x"><span>Agent ${esc(P.name)}</span><span>Room ${esc(P.code)}</span></div><div class="panel col"><h2>Pick your agent</h2><p class="mute" style="margin:0">Each agent can only be used by one player.</p>
+    <div class="agents">${AGENTS.map((a,i)=>`<button class="agent${i===mine?' on':''}" data-act="char" data-c="${i}"${taken.has(i)?' disabled':''}>${avatarSVG(i,64)}<span>${esc(a.n)}${taken.has(i)?' (taken)':''}</span></button>`).join('')}</div>
+    ${mine>=0?'<button data-act="chardone">Done</button>':''}</div>`);}
+  const musicBtn=`<button class="ghost" data-act="music" style="min-height:36px;padding:4px 12px;font-size:14px;flex:none">${Music.on?'Music on':'Music off'}</button>`;
   const volBtn=pm?`<button class="${P.vol?'':'ghost '}wide" data-act="vol">${P.vol?"You're volunteering as spymaster. Tap to cancel.":'Volunteer to be a spymaster'}</button>`:'';
-  if(s.ph==='lobby')return shell(`<div class="myteam x"><span>Agent ${esc(P.name)}</span><span>Room ${esc(P.code)}</span></div><div class="panel col"><h2>You're in.</h2><p class="mute" style="margin:0">Waiting for the host to start. Teams are picked at random.${pm?' This game uses player spymasters.':''}</p>${volBtn}<div class="chips">${pl.map(p=>`<span class="chip">${esc(p[1])}${pm&&p[3]?' · wants spymaster':''}</span>`).join('')}</div>${s.le?`<p class="err">${esc(s.le)}</p>`:''}</div>`);
+  if(s.ph==='lobby')return shell(`<div class="myteam x"><span class="who">${avatarSVG(mine,34)}${esc(AGENTS[mine].n)} · ${esc(P.name)}</span><span>Room ${esc(P.code)}</span></div><div class="row"><button class="ghost" data-act="changechar">Change agent</button>${musicBtn}</div><div class="panel col"><h2>You're in.</h2><p class="mute" style="margin:0">Waiting for the host to start. Teams are picked at random.${pm?' This game uses player spymasters.':''}</p>${volBtn}<div class="chips">${pl.map(p=>`<span class="chip">${esc(p[1])}${pm&&p[3]?' · wants spymaster':''}</span>`).join('')}</div>${s.le?`<p class="err">${esc(s.le)}</p>`:''}</div>`);
   const team=myTeam(),T=s.t==='b'?'b':'r',over=s.ph==='over',spy=amSpy(),myT=myTurn(),guess=canVote(),rem=Array.isArray(s.rem)?s.rem:[0,0];
   const sn=s.sn&&typeof s.sn==='object'?s.sn:{};
-  const band=`<div class="myteam ${team||'x'}"><span>${team?(spy?`${TEAM[team]}'s spymaster`:`You're on ${TEAM[team]}`):'Joining a team…'}</span><span>${esc(P.name)}</span></div>`;
-  const score=`<div class="teams">${['r','b'].map((x,j)=>`<div class="pill ${x}${T===x&&!over?' turn':''}"><b>${+rem[j]||0}</b> ${TEAM[x]} left</div>`).join('')}</div>`;
+  const band=`<div class="myteam ${team||'x'}"><span class="who">${avatarSVG(mine,34)}${team?(spy?`${TEAM[team]}'s spymaster`:`You're on ${TEAM[team]}`):'Joining a team…'}</span><span>${esc(P.name)}</span></div><div class="row" style="justify-content:flex-end">${musicBtn}</div>`;
+  const score=`<div class="teams">${['r','b'].map((x,j)=>`<div class="pill ${x}${T===x&&s.ph==='play'?' turn':''}"><b>${+rem[j]||0}</b> ${TEAM[x]} left</div>`).join('')}</div>`;
   const tl=`<span id="tlv">${fmt(s.tl)}</span>`;
   let clue;
-  if(over){const w=s.win==='b'?'b':'r';clue=`<div class="clue ${w}"><div class="meta">Game over</div><div class="word">${TEAM[w]} wins</div><div class="meta">${esc(s.why)}</div></div>`;}
+  const study=s.ph==='study',rd=s.rd&&typeof s.rd==='object'?s.rd:{};
+  if(study)clue=`<div class="clue study"><div class="meta">${spy?'Study the board. The colors are your secret key.':'The spymasters are studying the board'}</div><div class="word">${tl}</div><div class="meta">Red: ${rd.r?'Ready':'Studying'} · Blue: ${rd.b?'Ready':'Studying'}</div></div>`;
+  else if(over){const w=s.win==='b'?'b':'r';clue=`<div class="clue ${w}"><div class="meta">Game over</div><div class="word">${TEAM[w]} wins</div><div class="meta">${esc(s.why)}</div></div>`;}
   else if(s.aw)clue=`<div class="clue ${T}"><div class="meta">${TEAM[T]} team</div><div class="word thinking" style="font-size:24px">${spy&&myT?'Your turn to give a clue':`Waiting for ${esc(sn[T]||'the spymaster')}`}</div><div class="meta">${tl} left</div></div>`;
   else if(Array.isArray(s.cl))clue=`<div class="clue ${T}"><div class="meta">${myT?'Your team\'s clue':TEAM[T]+"'s clue"}${s.rq?` · asked for ${esc((TW[s.rq]||'').toLowerCase())}, ${tl} left`:''}</div><div class="word">${s.fr?'No clue':esc(s.cl[0])+' · '+(+s.cl[1]||0)}</div><div class="meta">${+s.gl||0} guess${+s.gl===1?'':'es'} left${+s.ex?` (includes ${+s.ex} catch-up)`:''}</div></div>`;
   else clue=`<div class="clue ${T}"><div class="meta">${TEAM[T]} team</div><div class="word" style="font-size:26px">Waiting on a clue</div></div>`;
@@ -455,6 +564,7 @@ function renderPlayer(){
     return tileHTML(i,w,st,{key:showKey?K[i]:null,spy:spy&&!over,votes:guess?vt[i]:0,mine:guess&&P.vote&&P.vote.g===s.g&&P.vote.i===i,sel:P.pick&&P.pick.sel.includes(i),act:(guess&&st==='.'&&Array.isArray(s.cl)&&!s.rq)||(P.pick&&s.k[i]==='.')});}).join('');
   let acts='';
   if(P.pick)acts=`<div class="panel col"><b>${BN[P.pick.t]}: pick 2 words (${P.pick.sel.length} of 2)</b><p class="note">${BD[P.pick.t]}</p><div class="row"><button data-act="pickgo"${P.pick.sel.length===2?'':' disabled'}>Use ${BN[P.pick.t]}</button><button class="ghost" data-act="pickcancel">Cancel</button></div></div>`;
+  else if(study)acts=spy?(rd[team]?'<p class="mute" style="margin:0">You are ready. Waiting for the other spymaster.</p>':'<button class="big wide" data-act="ready">I\'m ready</button><p class="note">The game starts when both spymasters tap Ready, or when the timer ends. Keep your screen to yourself!</p>'):'<p class="mute" style="margin:0">Get ready to guess. The game starts when both spymasters are ready.</p>';
   else if(spy&&!over){
     if(myT&&(s.aw||s.rq))acts=`<form class="panel col" id="cluef"><h3>${s.rq?`Your team asked for ${esc((TW[s.rq]||'').toLowerCase())}. Send a new clue.`:'Give your team a clue'}</h3>
       <input id="cw" name="cw" maxlength="20" placeholder="One word" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(P.draftW)}">
@@ -469,7 +579,7 @@ function renderPlayer(){
     const passMine=P.vote&&P.vote.g===s.g&&P.vote.i===-1;
     acts=`<p class="note">Tap a word to vote. When most of your team agrees, it flips on the TV. Tap again to take your vote back.</p>
     ${+s.tg>0?`<button class="ghost wide" data-act="pass" style="${passMine?'outline:4px solid var(--ink)':''}">${passMine?'Voted to end our turn (tap to undo)':'Vote to end our turn'}${vt[-1]?` · ${+vt[-1]}`:''}</button>`:''}
-    <div class="panel col"><h3>${pm?'Ask your spymaster':'Ask Agent Alpha'}</h3><div class="row">${'sgn'.split('').map(k=>`<button class="ghost" data-act="tw" data-k="${k}"${tw.includes(k)&&!s.fr?'':' disabled'}>${TW[k]}</button>`).join('')}</div><p class="note">Each one works once per game.${pm?' Your spymaster gets 30 seconds to answer. If they run out of time, the request is still used up.':''}</p>
+    <div class="panel col"><h3>${pm?'Ask your spymaster':'Ask Agent Alpha'}</h3><div class="row">${'sgn'.split('').map(k=>`<button class="ghost" data-act="tw" data-k="${k}"${tw.includes(k)&&!s.fr?'':' disabled'}>${TW[k]}</button>`).join('')}</div><p class="note">Each one works once per game.${pm?' Your spymaster gets 30 seconds to answer.':''}</p>
     ${pm?'<p class="note">Your spymaster holds the bonuses.</p>':bonusHTML(team)}</div>`;
   }else if(guess)acts=`<p class="mute" style="margin:0">${s.rq?'Your spymaster is writing a new clue. Hang tight.':'Waiting for your clue.'}</p>`;
   else if(!over)acts=`<p class="mute" style="margin:0">${TEAM[T]} is guessing. Hang tight.</p>`;
@@ -482,6 +592,7 @@ function render(){
   const ae=document.activeElement;
   if(mode==='player'&&ae&&(ae.id==='cw'||ae.id==='cn')&&P.s&&(P.s.aw||P.s.rq)&&amSpy()&&myTurn()&&document.getElementById&&document.getElementById('cluef')){
     const el=document.getElementById('tlv');if(el)el.textContent=fmt(P.s.tl);return;}
+  Music.sync(mode==='host'?!!(H&&(H.phase==='study'||(H.phase==='play'&&(H.await||H.req)))):mode==='player'?!!(P.s&&(P.s.ph==='study'||(P.s.ph==='play'&&(P.s.aw||P.s.rq)))):false);
   app.innerHTML=mode==='host'?`<div class="wrap">${renderHost()}</div>`:mode==='player'?renderPlayer():landing();
 }
 app.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='cw')P.draftW=t.value;if(t&&t.id==='cn')P.draftN=t.value;});
@@ -494,6 +605,7 @@ app.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
   if(code.length!==4||!name){P.formErr='Enter the 4-letter room code and your name.';P.code=code;P.name=name;render();return;}
   P.formErr='';mode='player';playerJoin(code,name);});
 app.addEventListener('click',e=>{
+  Music.unlock();
   const b=e.target.closest('[data-act],[data-tile]');if(!b)return;const act=b.dataset.act;
   if(b.dataset.tile!=null&&!act){const i=+b.dataset.tile;
     if(mode==='host'){if(H&&H.phase==='play'){reveal(i);broadcast();render();}return;}
@@ -507,6 +619,12 @@ app.addEventListener('click',e=>{
   else if(act==='rematch')newGame(false);
   else if(act==='endturn'&&H&&H.phase==='play'){endTurn(`${TEAM[H.turn]}'s turn was ended from the TV.`);broadcast();render();}
   else if(act==='pass'&&P.s)setVote(-1);
+  else if(act==='music'){Music.toggle();render();}
+  else if(act==='char'){const c=+b.dataset.c;P.char=c;store.set('aa-char',String(c));send({type:'char',c});P.picking=false;render();}
+  else if(act==='changechar'){P.picking=true;render();}
+  else if(act==='chardone'){P.picking=false;render();}
+  else if(act==='ready'){send({type:'ready'});}
+  else if(act==='skipstudy'&&H&&H.phase==='study'){startPlay('The host started the game.');broadcast();render();}
   else if(act==='vol'){P.vol=!P.vol;send({type:'spyvol',on:P.vol});render();}
   else if(act==='tw')sendAct({t:b.dataset.k});
   else if(act==='bonus'){const t=b.dataset.b;if(t==='hide')sendAct({t});else{P.pick={t,sel:[]};render();}}
